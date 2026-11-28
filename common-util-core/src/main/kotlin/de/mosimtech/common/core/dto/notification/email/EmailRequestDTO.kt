@@ -5,20 +5,25 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 /**
  * Mail-Auftrag an den Notification-Service, gesendet über RabbitMQ.
  *
- * Der Dienst rendert die Vorlage [templateId] in der Sprache [locale] und versendet das Ergebnis an [to].
- * Eine unbekannte Sprache fällt auf Deutsch zurück.
+ * Der Absender liefert den fertigen Inhalt in der Sprache des Empfängers; der Notification-Service kennt keine
+ * Texte der Module. Er setzt [heading] und [blocks] in das einheitliche Layout, ergänzt den Fuß in der Sprache
+ * [locale] und versendet das Ergebnis an [to]. Aufbauen lässt sich der Auftrag mit
+ * [de.mosimtech.common.core.builder.EmailRequestBuilder] aus einem Textkatalog des Absenders.
  *
- * [variables] sind rohe Werte; das Maskieren für HTML und Betreff übernimmt der Empfänger.
+ * Alle Texte sind roh; das Maskieren für HTML und Betreff übernimmt der Empfänger.
  *
  * @property to genau eine Empfängeradresse
- * @property templateId Kennung der Vorlage, z. B. `delegation-invite`
- * @property locale Sprache der Mail, z. B. `de` oder `en-US`; nur der Sprachteil zählt
- * @property variables Werte für die Platzhalter der Vorlage
+ * @property locale Sprache der Mail, z. B. `de` oder `en-US`; bestimmt Fuß und `lang` des Layouts, nur der
+ *   Sprachteil zählt, Unbekanntes fällt auf Deutsch zurück
+ * @property subject Betreff, einzeilig
+ * @property heading Überschrift der Mail, zugleich Vorschautext im Posteingang
+ * @property blocks Inhalt in der Reihenfolge der Anzeige
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class EmailRequestDTO(
     val to: String,
-    val templateId: String,
     val locale: String = "de",
-    val variables: Map<String, String> = emptyMap(),
+    val subject: String,
+    val heading: String,
+    val blocks: List<EmailBlockDTO> = emptyList(),
 )
