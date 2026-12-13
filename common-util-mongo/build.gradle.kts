@@ -44,7 +44,7 @@ tasks.register<Jar>("dokkaJavadocJar") {
     description = "Assembles Kotlin docs with Dokka"
     group = JavaBasePlugin.DOCUMENTATION_GROUP
     archiveClassifier.set("javadoc")
-    from(tasks.dokkaJavadoc)
+    from(tasks.dokkaGeneratePublicationHtml)
 }
 
 tasks.register<Jar>("sourcesJar") {
