@@ -14,7 +14,7 @@ dependencies {
     api(project(":common-util-core"))
 
     // RabbitMQ
-    api(libs.spring.boot.starter.amqp)
+    api(libs.spring.boot.starter.rabbitmq)
 
     // Kotlin & Utilities
     api(libs.kotlin.stdlib)

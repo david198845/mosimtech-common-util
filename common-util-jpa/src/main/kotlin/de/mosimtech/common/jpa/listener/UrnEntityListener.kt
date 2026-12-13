@@ -12,7 +12,7 @@ class UrnEntityListener {
     fun onPrePersist(entity: AbstractEntity) {
         if (entity.id == null || entity.id!!.isDefault()) {
             val annotation = entity.javaClass.getAnnotation(UrnNamespace::class.java)
-                ?: throw _root_ide_package_.kotlin.IllegalStateException("Entity ${entity.javaClass.simpleName} must be annotated with @UrnNamespace")
+                ?: throw IllegalStateException("Entity ${entity.javaClass.simpleName} must be annotated with @UrnNamespace")
 
             entity.id = UrnBuilder.generateID(namespace = annotation.value, "", *annotation.subNamespaces)
         }

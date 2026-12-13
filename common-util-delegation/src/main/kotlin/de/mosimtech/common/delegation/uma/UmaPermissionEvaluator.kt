@@ -8,7 +8,7 @@ import java.io.Serializable
 @Deprecated("UMA wird nicht verwendet; der Vergleich über Teilzeichenketten ist kein Zugriffsschutz. Ersatz: access.DelegatedAccessInterceptor")
 class UmaPermissionEvaluator : PermissionEvaluator {
 
-    override fun hasPermission(authentication: Authentication, targetDomainObject: Any, permission: Any): Boolean = false
+    override fun hasPermission(authentication: Authentication, targetDomainObject: Any?, permission: Any): Boolean = false
 
     @Suppress("UNCHECKED_CAST")
     override fun hasPermission(

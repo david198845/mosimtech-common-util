@@ -1,20 +1,20 @@
 [versions]
 
 # Kotlin
-kotlin = "2.3.21"
+kotlin = "2.5.0"
 kotlinReflect = "2.2.0"
 jvmTarget = "25"
 
 # Plugins
-dokka = "2.0.0"
-sonarqube = "6.2.0.5505"
+dokka = "2.3.1"
+sonarqube = "7.6.0.18749"
 
 # Spring
-springContext = "7.0.7"
-springBoot = "4.0.6"
-springData = "4.0.4"
-springMongodb = "5.0.2"
-springSecurity = "7.0.4"
+springContext = "7.1.0"
+springBoot = "4.2.0"
+springData = "4.2.0"
+springMongodb = "5.2.0"
+springSecurity = "7.2.0"
 
 # Jakarta
 jakartaAnnotation = "3.0.0"
@@ -23,43 +23,43 @@ jakartaPersistence = "3.2.0"
 jakartaServlet = "6.1.0"
 
 # Hibernate
-hibernateValidator = "9.1.0.Final"
-hibernateValidatorJpa = "9.1.0.Final"
-hypersistenceUtils = "3.15.2"
+hibernateValidator = "9.2.0.Final"
+hibernateValidatorJpa = "9.2.0.Final"
+hypersistenceUtils = "3.16.0"
 
 # Jackson
-jackson = "3.1.0"
+jackson = "3.3.0"
 
 # Logging
-slf4j = "2.0.17"
+slf4j = "2.0.20"
 
 # Testing
-mockitoCore = "5.18.0"
-mockitoKotlin = "6.0.0"
-h2 = "2.3.232"
-hikari = "7.0.2"
+mockitoCore = "5.25.0"
+mockitoKotlin = "6.4.0"
+h2 = "2.5.252"
+hikari = "7.1.0"
 r2dbcH2 = "1.1.0.RELEASE"
-embedMongo = "4.21.0"
+embedMongo = "5.0.0"
 
 # Money
 moneta = "1.4.5"
-jacksonMoney = "3.1.0"
+jacksonMoney = "3.3.0"
 
 # Units (JSR 385)
 unitApi = "2.2"
 indriya = "2.2.4"
 
 # Reactive
-reactor = "3.8.0"
+reactor = "3.9.0"
 
 # MongoDB
-mongodb = "5.6.2"
+mongodb = "5.17.0"
 
 # Spring Vault
-springVault = "4.0.2"
+springVault = "4.1.2"
 
 # AssertJ
-assertj = "3.27.3"
+assertj = "3.27.7"
 
 [libraries]
 # Kotlin
@@ -72,7 +72,7 @@ spring-context = { module = "org.springframework:spring-context", version.ref = 
 spring-webflux = { module = "org.springframework:spring-webflux", version.ref = "springContext" }
 spring-web = { module = "org.springframework:spring-web", version.ref = "springContext" }
 spring-webmvc = { module = "org.springframework:spring-webmvc", version.ref = "springContext" }
-spring-cloud-commons = { module = "org.springframework.cloud:spring-cloud-commons", version = "5.0.2" }
+spring-cloud-commons = { module = "org.springframework.cloud:spring-cloud-commons", version = "5.1.0" }
 spring-test = { module = "org.springframework:spring-test", version.ref = "springContext" }
 spring-security-core = { module = "org.springframework.security:spring-security-core", version.ref = "springSecurity" }
 spring-security-web = { module = "org.springframework.security:spring-security-web", version.ref = "springSecurity" }
@@ -88,7 +88,7 @@ spring-data-r2dbc = { module = "org.springframework.data:spring-data-r2dbc", ver
 spring-boot = { module = "org.springframework.boot:spring-boot", version.ref = "springBoot" }
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure", version.ref = "springBoot" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
-spring-boot-starter-amqp = { module = "org.springframework.boot:spring-boot-starter-amqp", version.ref = "springBoot" }
+spring-boot-starter-rabbitmq = { module = "org.springframework.boot:spring-boot-starter-rabbitmq", version.ref = "springBoot" }
 spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa", version.ref = "springBoot" }
 spring-boot-starter-data-mongodb = { module = "org.springframework.boot:spring-boot-starter-data-mongodb", version.ref = "springBoot" }
 spring-boot-starter-data-r2dbc = { module = "org.springframework.boot:spring-boot-starter-data-r2dbc", version.ref = "springBoot" }
