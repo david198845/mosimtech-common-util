@@ -74,4 +74,57 @@ class NotificationRequestDTOTest {
         assertEquals(dto.actions, back.actions)
         assertTrue(back.sensitive)
     }
+
+    /**
+     * Der Verifier im Empfänger serialisiert das gelesene DTO neu und prüft die Signatur über diese
+     * Bytes. Eine Nachricht eines Absenders mit common-util ≤ 3.10 muss deshalb byte-gleich
+     * serialisiert werden – die neuen Felder dürfen mit Standardwert nicht erscheinen.
+     */
+    @Test
+    fun `message without new fields serializes byte-identical to the 3_10 format`() {
+        val legacy = Legacy310NotificationRequest(
+            application = "pellets", title = "t", body = "b",
+            data = mapOf("k" to "v"), channelId = "c", collapseKey = "ck", priority = "high",
+        )
+        val current = NotificationRequestDTO(
+            application = "pellets", title = "t", body = "b",
+            data = mapOf("k" to "v"), channelId = "c", collapseKey = "ck", priority = "high",
+        )
+
+        assertEquals(mapper.writeValueAsString(legacy), mapper.writeValueAsString(current))
+    }
+
+    @Test
+    fun `new fields with non-default values are serialized and read back`() {
+        val dto = NotificationRequestDTO(
+            application = "financial", title = "t", body = "b",
+            sensitive = true, fallbackTitle = "ft", fallbackBody = "fb", fallbackData = mapOf("a" to "1"),
+            onMissingKey = OnMissingKey.SKIP, notificationKey = "nk",
+            actions = listOf(NotificationActionDTO("snooze", "Später", NotificationActionMode.OPEN)),
+        )
+
+        val json = mapper.writeValueAsString(dto)
+
+        listOf("sensitive", "fallbackTitle", "fallbackBody", "fallbackData", "onMissingKey", "notificationKey", "actions")
+            .forEach { assertTrue(json.contains("\"$it\""), "$it fehlt in $json") }
+        assertEquals(dto, mapper.readValue(json, NotificationRequestDTO::class.java))
+    }
+
+    /** Feldstand von NotificationRequestDTO in common-util 3.10.x (Reihenfolge wie dort). */
+    private data class Legacy310NotificationRequest(
+        val application: String,
+        val userId: de.mosimtech.common.core.urn.Urn? = null,
+        val title: String,
+        val body: String,
+        val type: de.mosimtech.common.core.dto.notification.common.NotificationType =
+            de.mosimtech.common.core.dto.notification.common.NotificationType.INFO,
+        val data: Map<String, String> = emptyMap(),
+        val channelId: String? = null,
+        val collapseKey: String? = null,
+        val priority: String? = null,
+        val dataOnly: Boolean = false,
+        val icon: String? = null,
+        val color: String? = null,
+        val androidId: String? = null,
+    )
 }

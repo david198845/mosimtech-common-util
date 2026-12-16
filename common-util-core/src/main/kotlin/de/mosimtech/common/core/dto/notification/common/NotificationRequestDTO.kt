@@ -2,6 +2,11 @@ package de.mosimtech.common.core.dto.notification.common
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonInclude.Include.CUSTOM
+import com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT
+import com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY
+import com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
 import de.mosimtech.common.core.urn.Urn
 
 /**
@@ -26,6 +31,11 @@ import de.mosimtech.common.core.urn.Urn
  *
  * Hinweis zu allen Kennungen ([notificationKey], [collapseKey]): sie dürfen keine personenbezogenen
  * Daten enthalten, die nicht auch im Titel stehen dürften.
+ *
+ * Abwärtskompatibilität der Signatur: Der Empfänger prüft die Vault-Signatur über die **neu
+ * serialisierten** Bytes des DTOs. Die mit 3.11 hinzugekommenen Felder erscheinen deshalb nur, wenn
+ * sie vom Standardwert abweichen – eine Nachricht ohne sie serialisiert byte-gleich zum 3.10-Format,
+ * und Absender mit älterem common-util bleiben gültig.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class NotificationRequestDTO(
@@ -43,18 +53,25 @@ data class NotificationRequestDTO(
     val color: String? = null,
     val androidId: String? = null,
     /** Markiert den Inhalt als schützenswert; er wird (wo möglich) Ende-zu-Ende verschlüsselt. */
+    @get:JsonInclude(NON_DEFAULT)
     val sensitive: Boolean = false,
     /** Neutraler Titel für Geräte ohne Schlüssel (nur bei [OnMissingKey.GENERIC]). */
+    @get:JsonInclude(NON_NULL)
     val fallbackTitle: String? = null,
     /** Neutraler Text für Geräte ohne Schlüssel (nur bei [OnMissingKey.GENERIC]). */
+    @get:JsonInclude(NON_NULL)
     val fallbackBody: String? = null,
     /** Neutrale Datenfelder für Geräte ohne Schlüssel. */
+    @get:JsonInclude(NON_EMPTY)
     val fallbackData: Map<String, String> = emptyMap(),
     /** Verhalten bei fehlendem Geräteschlüssel einer sensiblen Nachricht. */
+    @get:JsonInclude(value = CUSTOM, valueFilter = DefaultOnMissingKeyFilter::class)
     val onMissingKey: OnMissingKey = OnMissingKey.GENERIC,
     /** Fachliche Kennung zum Ersetzen/Entfernen der Nachricht; hat Vorrang vor [collapseKey]. */
+    @get:JsonInclude(NON_NULL)
     val notificationKey: String? = null,
     /** Aktions-Schaltflächen der Benachrichtigung. */
+    @get:JsonInclude(NON_EMPTY)
     val actions: List<NotificationActionDTO> = emptyList(),
 ) {
 
@@ -87,4 +104,10 @@ data class NotificationRequestDTO(
             )
         }
     }
+}
+
+/** Filter für [JsonInclude.Include.CUSTOM]: lässt [OnMissingKey.GENERIC] (Standardwert) weg. */
+internal class DefaultOnMissingKeyFilter {
+    override fun equals(other: Any?): Boolean = other == null || other == OnMissingKey.GENERIC
+    override fun hashCode(): Int = OnMissingKey.GENERIC.hashCode()
 }
