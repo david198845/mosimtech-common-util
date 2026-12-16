@@ -37,15 +37,18 @@ class SignedMessageValidator(
      * @param serviceToken der Header-Wert; `null`, wenn er fehlt
      * @param serviceTokenCheck fachliche Prüfung des gelesenen Tokens (z. B. Maschinen-Rolle);
      *   wirft bei Ablehnung eine [SecurityException]
+     * @param rawBody unveränderter Nachrichten-Body; damit prüft der Verifier über den empfangenen
+     *   Payload statt über das neu serialisierte DTO (siehe [VaultTransitMessageVerifier.verify])
      * @return das geprüfte Service-Token
      */
     fun <T> validateSystem(
         envelope: SignedMessageEnvelope<T>,
         serviceToken: String?,
         serviceTokenCheck: (Jwt) -> Unit = {},
+        rawBody: ByteArray? = null,
     ): Jwt {
         val rawServiceToken = serviceToken ?: throw SecurityException("Missing header: $SERVICE_TOKEN_HEADER")
-        checkEnvelope(envelope, rawServiceToken, null)
+        checkEnvelope(envelope, rawServiceToken, null, rawBody)
         return checkToken(envelope, rawServiceToken, "Service", serviceTokenCheck)
     }
 
@@ -54,6 +57,7 @@ class SignedMessageValidator(
      * `X-Auth-User-Token`.
      *
      * @param userTokenCheck fachliche Prüfung des User-Tokens (z. B. `finance:write`)
+     * @param rawBody wie bei [validateSystem]
      */
     fun <T> validateUser(
         envelope: SignedMessageEnvelope<T>,
@@ -61,18 +65,24 @@ class SignedMessageValidator(
         userToken: String?,
         serviceTokenCheck: (Jwt) -> Unit = {},
         userTokenCheck: (Jwt) -> Unit = {},
+        rawBody: ByteArray? = null,
     ): ValidatedMessageTokens {
         val rawServiceToken = serviceToken ?: throw SecurityException("Missing header: $SERVICE_TOKEN_HEADER")
         val rawUserToken = userToken ?: throw SecurityException("Missing header: $USER_TOKEN_HEADER")
-        checkEnvelope(envelope, rawServiceToken, rawUserToken)
+        checkEnvelope(envelope, rawServiceToken, rawUserToken, rawBody)
         return ValidatedMessageTokens(
             serviceToken = checkToken(envelope, rawServiceToken, "Service", serviceTokenCheck),
             userToken = checkToken(envelope, rawUserToken, "User", userTokenCheck),
         )
     }
 
-    private fun <T> checkEnvelope(envelope: SignedMessageEnvelope<T>, serviceToken: String, userToken: String?) {
-        if (!verifier.verify(envelope, serviceToken, userToken)) {
+    private fun <T> checkEnvelope(
+        envelope: SignedMessageEnvelope<T>,
+        serviceToken: String,
+        userToken: String?,
+        rawBody: ByteArray?,
+    ) {
+        if (!verifier.verify(envelope, serviceToken, userToken, rawBody)) {
             throw SecurityException("Envelope signature or expiry invalid")
         }
         guard.checkOrReject(envelope)

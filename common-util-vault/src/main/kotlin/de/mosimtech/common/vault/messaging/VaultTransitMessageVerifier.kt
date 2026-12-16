@@ -9,12 +9,19 @@ class VaultTransitMessageVerifier(
     private val vaultOperations: VaultOperations,
     private val keyName: String,
 ) {
+    /**
+     * @param rawBody der unveränderte Body der empfangenen Nachricht (die serialisierte Envelope).
+     *   Ist er angegeben, wird zuerst über den Payload geprüft, wie er empfangen wurde (siehe
+     *   [ReceivedPayload]); so bleibt die Signatur gültig, wenn Sender und Empfänger verschiedene
+     *   DTO-Stände haben. Ohne ihn bzw. als Rückfall wird das gelesene DTO neu serialisiert.
+     */
     fun <T> verify(
         envelope: SignedMessageEnvelope<T>,
         serviceAccountToken: String,
-        userToken: String? = null
+        userToken: String? = null,
+        rawBody: ByteArray? = null,
     ): Boolean =
-        isSignatureValid(envelope, serviceAccountToken, userToken)
+        isSignatureValid(envelope, serviceAccountToken, userToken, rawBody)
             && isMessageNotExpired(envelope)
 
     /**
@@ -26,22 +33,30 @@ class VaultTransitMessageVerifier(
      * Faellen stimmen — akzeptiert werden nur diese zwei fest definierten Serialisierungen.
      *
      * Der Hash-Modus kam erst nach der UTC-Festlegung und kennt deshalb nur die aktuelle.
+     *
+     * Vor allen DTO-Serialisierungen steht, wenn [rawBody] vorliegt, der empfangene Payload selbst.
+     * Die Prüfungen laufen nacheinander und brechen beim ersten Treffer ab, im Normalfall ist das
+     * also ein einziger Vault-Aufruf.
      */
     private fun <T> isSignatureValid(
         envelope: SignedMessageEnvelope<T>,
         serviceAccountToken: String,
-        userToken: String? = null
-    ): Boolean = when (envelope.payloadSigning ?: PayloadSigningMode.FULL) {
-        PayloadSigningMode.FULL ->
-            matchesSignature(CanonicalMessageMapper.mapper, envelope, serviceAccountToken, userToken, PayloadSigningMode.FULL)
-                || matchesSignature(CanonicalMessageMapper.legacyMapper, envelope, serviceAccountToken, userToken, PayloadSigningMode.FULL)
+        userToken: String?,
+        rawBody: ByteArray?,
+    ): Boolean {
+        val mode = envelope.payloadSigning ?: PayloadSigningMode.FULL
+        val received = rawBody?.let { ReceivedPayload.bytes(it) }
+        fun matches(payloadBytes: () -> ByteArray) =
+            matchesSignature(payloadBytes(), envelope, serviceAccountToken, userToken, mode)
 
-        PayloadSigningMode.DIGEST ->
-            matchesSignature(CanonicalMessageMapper.mapper, envelope, serviceAccountToken, userToken, PayloadSigningMode.DIGEST)
+        return (received != null && matches { received })
+            || matches { CanonicalMessageMapper.mapper.writeValueAsBytes(envelope.payload) }
+            || (mode == PayloadSigningMode.FULL &&
+                matches { CanonicalMessageMapper.legacyMapper.writeValueAsBytes(envelope.payload) })
     }
 
     private fun <T> matchesSignature(
-        objectMapper: tools.jackson.databind.ObjectMapper,
+        payloadBytes: ByteArray,
         envelope: SignedMessageEnvelope<T>,
         serviceAccountToken: String,
         userToken: String?,
@@ -49,8 +64,7 @@ class VaultTransitMessageVerifier(
     ): Boolean {
         // Der Hash wird hier aus dem empfangenen Payload berechnet — nie aus einem mitgeschickten Wert.
         val input = buildSigningInput(
-            objectMapper,
-            envelope.payload,
+            payloadBytes,
             envelope.issuedAt,
             envelope.exp,
             envelope.messageId,

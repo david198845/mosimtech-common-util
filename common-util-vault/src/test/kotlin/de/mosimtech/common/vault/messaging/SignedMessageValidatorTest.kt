@@ -32,7 +32,7 @@ class SignedMessageValidatorTest {
         Jwt.withTokenValue(value).header("alg", "RS256").claim("azp", "pellets").issuedAt(iat).expiresAt(exp).build()
 
     private fun acceptSignature() {
-        whenever(verifier.verify(any<SignedMessageEnvelope<String>>(), any(), anyOrNull())).thenReturn(true)
+        whenever(verifier.verify(any<SignedMessageEnvelope<String>>(), any(), anyOrNull(), anyOrNull())).thenReturn(true)
         whenever(verifier.isTokenValidAtIssuance(any<SignedMessageEnvelope<String>>(), any(), any())).thenAnswer {
             val iat = it.getArgument<Instant>(1)
             val exp = it.getArgument<Instant>(2)
@@ -46,23 +46,23 @@ class SignedMessageValidatorTest {
         whenever(decoder.decode("svc")).thenReturn(jwt("svc"))
         var checked: Jwt? = null
 
-        val result = validator.validateSystem(envelope(), "svc") { checked = it }
+        val result = validator.validateSystem(envelope(), "svc", { checked = it })
 
         assertThat(result.tokenValue).isEqualTo("svc")
         assertThat(checked).isSameAs(result)
-        verify(verifier).verify(any<SignedMessageEnvelope<String>>(), eq("svc"), eq(null))
+        verify(verifier).verify(any<SignedMessageEnvelope<String>>(), eq("svc"), eq(null), anyOrNull())
     }
 
     @Test
     fun `missing header is rejected before anything else`() {
         assertThatThrownBy { validator.validateSystem(envelope(), null) }
             .isInstanceOf(SecurityException::class.java).hasMessage("Missing header: X-Auth-Service-token")
-        verify(verifier, never()).verify(any<SignedMessageEnvelope<String>>(), any(), anyOrNull())
+        verify(verifier, never()).verify(any<SignedMessageEnvelope<String>>(), any(), anyOrNull(), anyOrNull())
     }
 
     @Test
     fun `invalid signature is rejected and the message id stays unused`() {
-        whenever(verifier.verify(any<SignedMessageEnvelope<String>>(), any(), anyOrNull())).thenReturn(false)
+        whenever(verifier.verify(any<SignedMessageEnvelope<String>>(), any(), anyOrNull(), anyOrNull())).thenReturn(false)
 
         assertThatThrownBy { validator.validateSystem(envelope(), "svc") }
             .isInstanceOf(SecurityException::class.java).hasMessage("Envelope signature or expiry invalid")
@@ -95,7 +95,7 @@ class SignedMessageValidatorTest {
         acceptSignature()
         whenever(decoder.decode("bad")).thenThrow(BadJwtException("wrong azp"))
         whenever(decoder.decode("down")).thenThrow(JwtException("jwk set unreachable"))
-        whenever(verifier.verify(any<SignedMessageEnvelope<String>>(), eq("vault"), anyOrNull())).thenThrow(VaultException("down"))
+        whenever(verifier.verify(any<SignedMessageEnvelope<String>>(), eq("vault"), anyOrNull(), anyOrNull())).thenThrow(VaultException("down"))
 
         assertThatThrownBy { validator.validateSystem(envelope("a"), "bad") }
             .isInstanceOf(SecurityException::class.java).hasMessageContaining("wrong azp")
@@ -110,7 +110,7 @@ class SignedMessageValidatorTest {
         acceptSignature()
         whenever(decoder.decode("svc")).thenReturn(jwt("svc"))
 
-        assertThatThrownBy { validator.validateSystem(envelope(), "svc") { throw SecurityException("no role") } }
+        assertThatThrownBy { validator.validateSystem(envelope(), "svc", { throw SecurityException("no role") }) }
             .isInstanceOf(SecurityException::class.java).hasMessage("no role")
     }
 
@@ -126,7 +126,7 @@ class SignedMessageValidatorTest {
         assertThat(tokens.serviceToken.tokenValue).isEqualTo("svc")
         assertThat(tokens.userToken.tokenValue).isEqualTo("usr")
         assertThat(checks).containsExactly("service", "user")
-        verify(verifier).verify(any<SignedMessageEnvelope<String>>(), eq("svc"), eq("usr"))
+        verify(verifier).verify(any<SignedMessageEnvelope<String>>(), eq("svc"), eq("usr"), anyOrNull())
     }
 
     @Test
