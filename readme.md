@@ -11,6 +11,32 @@ Die MoSimTech Common Utility Bibliothek (Version 2.4.30) ist eine umfassende Sam
 Integrationen für moderne Microservice-Anwendungen. Sie unterstützt verschiedene Datenbanktechnologien, Messaging-Systeme
 und bietet standardisierte Komponenten für häufig benötigte Funktionalitäten.
 
+## Upgrade auf 3.13.0
+
+3.13.0 macht die Entity-ID zum echten `Urn`-Attribut (MoMaSoft-115) und ergänzt deterministische
+URNs über UUID v5 (MoMaSoft-116). Schritte für Dienste mit `common-util-jpa`:
+
+1. **Vorher Daten prüfen:** `docs/urn-id-check.sql` gegen die Datenbank des Dienstes ausführen
+   (nur SELECT). Treffer vor dem Upgrade bereinigen.
+2. **`_id` entfällt:** `AbstractEntity` hat kein privates Feld `_id: String` mehr. Die ID ist
+   `@Id var id: Urn?` (Hibernate-`@JavaType(UrnJavaType)`). Die Spalte bleibt `id VARCHAR(255)` mit
+   unverändertem Inhalt.
+3. **JPQL/Reflection:** JPQL immer über `e.id`, nie über `e._id`. Reflection auf `_id` (meist in Tests)
+   durch `entity.id = urn` ersetzen. String-Parameter (`= :id`, `IN :ids`, `findById(String)`)
+   funktionieren weiter, bevorzugt ist die `Urn`.
+4. **`SELECT e.id` liefert `Urn`:** Projektionen wie `@Query("SELECT e.id ...") fun ...(): List<String>`
+   auf `List<Urn>` umstellen. Der Compiler meldet das wegen Type-Erasure nicht, sonst kommt später
+   eine `ClassCastException`.
+5. **Lazy-Proxy:** `ref.id` initialisiert einen Lazy-Proxy nicht mehr. Umgehungen (ID über
+   `HibernateProxy`/LazyIds lesen, doppelte FK-Spalten mit `insertable = false, updatable = false`)
+   können entfallen. Für reine ID-Referenzen bleibt `Urn` mit `UrnStringConverter` richtig.
+6. **Ungültige IDs scheitern beim Laden:** Ein Wert in `id`, der keine gültige URN ist, führt beim
+   Laden zu einem Fehler, der den Wert nennt. Bisher war `id` dann einfach `null`.
+7. **UUID v5 (optional):** Standard bleibt die zufällige v4-ID, die beim Anlegen automatisch
+   erzeugt wird. Für deterministische IDs (z. B. gleiche ID in App und Backend)
+   `UrnBuilder.generateNameBasedID(Entity::class.java, uuidNamespace, name)` vor dem Persistieren als
+   `id` setzen, der Listener behält sie. Testvektoren: `docs/uuid-v5-test-vectors.md`.
+
 ## Hauptkomponenten
 
 Die Bibliothek ist in folgende Hauptkomponenten unterteilt:
