@@ -1,6 +1,8 @@
 package de.mosimtech.common.jpa.type.it
 
+import de.mosimtech.common.core.builder.UrnBuilder
 import de.mosimtech.common.core.urn.Urn
+import de.mosimtech.common.core.uuid.Uuids
 import de.mosimtech.common.jpa.converter.UrnStringConverter
 import jakarta.persistence.EntityManager
 import org.hibernate.Hibernate
@@ -258,5 +260,25 @@ abstract class UrnIdentifierContract {
 
         assertEquals(preset, item.id)
         assertEquals("preset", tx.execute { items.findById(preset) }?.name)
+    }
+
+    @Test
+    fun `name based v5 id set before persist is kept and deterministic`() {
+        val name = "https://momasoft.de/test/item/v5-0001"
+        val preset = UrnBuilder.generateNameBasedID(TestItemEntity::class.java, Uuids.NAMESPACE_URL, name)
+        val item = newItem("preset-v5").apply { id = preset }
+
+        tx.executeWithoutResult { items.persist(item) }
+
+        assertEquals(preset, item.id)
+        assertEquals(UrnBuilder.generateNameBasedID(TestItemEntity::class.java, Uuids.NAMESPACE_URL, name), item.id)
+        assertEquals(5, java.util.UUID.fromString(item.id!!.nameSpecificString).version())
+        assertEquals("preset-v5", tx.execute { items.findById(preset) }?.name)
+    }
+
+    @Test
+    fun `generated id without preset is uuid v4`() {
+        val id = persistItem("random-v4")
+        assertEquals(4, java.util.UUID.fromString(id.nameSpecificString).version())
     }
 }

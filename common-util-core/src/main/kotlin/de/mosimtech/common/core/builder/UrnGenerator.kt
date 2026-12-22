@@ -2,7 +2,7 @@ package de.mosimtech.common.core.builder
 
 import de.mosimtech.common.core.namespace.Namespace
 import de.mosimtech.common.core.urn.Urn
-import java.util.*
+import de.mosimtech.common.core.uuid.Uuids
 
 /**
  * An interface for generating Uniform Resource Names (URNs).
@@ -35,7 +35,7 @@ abstract class UrnGenerator {
     fun generateUrn(namespace: Namespace, nss: String = "", vararg snid: String = emptyArray()): Urn {
         val nidSet = snid.toSet().takeIf { it.isNotEmpty() }.orEmpty()
         return if (nss.isNotEmpty()) Urn(namespace.identifier, nss, nidSet)
-        else Urn(namespace, UUID.randomUUID().toString(), nidSet)
+        else Urn(namespace, Uuids.v4().toString(), nidSet)
     }
 
     /**
@@ -50,7 +50,7 @@ abstract class UrnGenerator {
     fun generateUrn(namespace: String, nss: String = "", vararg snid: String = emptyArray()): Urn {
         val nidSet = snid.toSet().takeIf { it.isNotEmpty() }.orEmpty()
         return if (nss.isNotEmpty()) Urn(namespace, nss, nidSet)
-        else Urn(namespace, UUID.randomUUID().toString(), nidSet)
+        else Urn(namespace, Uuids.v4().toString(), nidSet)
     }
 }
 
