@@ -27,12 +27,25 @@ URNs über UUID v5 (MoMaSoft-116). Schritte für Dienste mit `common-util-jpa`:
 4. **`SELECT e.id` liefert `Urn`:** Projektionen wie `@Query("SELECT e.id ...") fun ...(): List<String>`
    auf `List<Urn>` umstellen. Der Compiler meldet das wegen Type-Erasure nicht, sonst kommt später
    eine `ClassCastException`.
+   - **Bruch – DTO-Konstruktor-Projektion:** `SELECT new Dto(e.id)` mit einem `String`-Parameter im
+     Konstruktor scheitert schon beim Anlegen des Repositories, der Dienst startet also nicht
+     (`QueryCreationException`). Ersatz: Konstruktor-Parameter vom Typ `Urn`, oder
+     `new Dto(CAST(e.id AS String))`.
+   - Weiter ohne Änderung lauffähig (getestet mit H2 und PostgreSQL): Derived Queries mit String-IDs wie
+     `findAllByIdIn(ids: Collection<String>)` oder `existsByIdAndUserId(id: String, userId: Urn)`,
+     JPQL `= :id`/`IN :ids` mit Strings und `findById(String)`. Empfohlen ist trotzdem `Urn` als
+     Parametertyp.
 5. **Lazy-Proxy:** `ref.id` initialisiert einen Lazy-Proxy nicht mehr. Umgehungen (ID über
    `HibernateProxy`/LazyIds lesen, doppelte FK-Spalten mit `insertable = false, updatable = false`)
    können entfallen. Für reine ID-Referenzen bleibt `Urn` mit `UrnStringConverter` richtig.
-6. **Ungültige IDs scheitern beim Laden:** Ein Wert in `id`, der keine gültige URN ist, führt beim
-   Laden zu einem Fehler, der den Wert nennt. Bisher war `id` dann einfach `null`.
-7. **UUID v5 (optional):** Standard bleibt die zufällige v4-ID, die beim Anlegen automatisch
+6. **Urn als ID nicht verändern:** `Urn` ist veränderlich. Eine als `id` gespeicherte Urn nach dem
+   Persistieren weder neu setzen noch in ihren Feldern ändern. Gleichheit von IDs gilt nach der
+   Textform: `urn:ns:a:b:x` und `urn:ns:b:a:x` sind zwei verschiedene Entities, auch wenn `Urn.equals`
+   sie gleich nennt.
+7. **Ungültige IDs scheitern beim Laden:** Ein Wert in `id`, der keine gültige URN ist, führt beim
+   Laden zu einem Fehler, der den Wert nennt. Bisher war `id` dann einfach `null`. Das gilt auch für
+   `@ManyToOne`-Join-Spalten. `docs/urn-id-check.sql` prüft `id` und FK-Spalten auf `id`.
+8. **UUID v5 (optional):** Standard bleibt die zufällige v4-ID, die beim Anlegen automatisch
    erzeugt wird. Für deterministische IDs (z. B. gleiche ID in App und Backend)
    `UrnBuilder.generateNameBasedID(Entity::class.java, uuidNamespace, name)` vor dem Persistieren als
    `id` setzen, der Listener behält sie. Testvektoren: `docs/uuid-v5-test-vectors.md`.

@@ -7,9 +7,15 @@
 --
 -- NUR SELECT: Das Skript ändert nichts. Es erzeugt je Tabelle ein SELECT und führt es per psql \gexec aus.
 --
--- AUSFÜHREN: je Datenbank eines Dienstes (betrifft jede Tabelle mit Entity auf AbstractEntity-Basis);
---            das Skript nimmt automatisch alle Tabellen im Schema public mit VARCHAR/TEXT-Spalte "id":
---              psql -h <host> -U <user> -d <db> -f docs/urn-id-check.sql
+-- AUSFÜHREN: je Datenbank eines Dienstes (betrifft jede Tabelle mit Entity auf AbstractEntity-Basis).
+--            Geprüft werden automatisch, NUR im Schema public, alle VARCHAR/TEXT-Spalten
+--              (a) "id" und
+--              (b) Fremdschlüssel-Spalten, die per FK-Constraint auf eine Spalte "id" zeigen
+--                  (@ManyToOne-Join-Spalten wie product_id – auch sie werden jetzt über UrnJavaType gelesen).
+--            Liegen Entities in einem anderen Schema, unten 'public' anpassen.
+--            Tabellen fremder Bibliotheken (Liquibase, ShedLock, Spring Session, Quartz, Flyway) sind
+--            ausgenommen; weitere solche Tabellen können falsche INVALID-Treffer liefern -> Liste ergänzen.
+--            Aufruf:  psql -h <host> -U <user> -d <db> -f docs/urn-id-check.sql
 --            Leere Ergebnisse (nur Kopfzeilen) = alles in Ordnung.
 --
 -- TREFFER VOR DEM UPGRADE BEREINIGEN:
@@ -52,19 +58,40 @@ FROM (
 WHERE c.parsed_as IS DISTINCT FROM c.raw_id
 ORDER BY c.raw_id
 $q$, col.table_name, col.column_name, col.table_schema)
-FROM information_schema.columns col
+FROM (
+  -- (a) Primärschlüssel-Spalten "id"
+  SELECT c.table_schema, c.table_name, c.column_name
+    FROM information_schema.columns c
+   WHERE c.column_name = 'id'
+  UNION
+  -- (b) Fremdschlüssel-Spalten, die auf eine Spalte "id" zeigen (@ManyToOne/@JoinColumn, z. B. product_id)
+  SELECT ns.nspname, cl.relname, att.attname
+    FROM pg_constraint con
+    JOIN pg_class cl      ON cl.oid = con.conrelid
+    JOIN pg_namespace ns  ON ns.oid = cl.relnamespace
+    JOIN LATERAL unnest(con.conkey, con.confkey) AS k(src, dst) ON true
+    JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = k.src
+    JOIN pg_attribute ref ON ref.attrelid = con.confrelid AND ref.attnum = k.dst
+   WHERE con.contype = 'f' AND ref.attname = 'id'
+) col
+JOIN information_schema.columns typ
+  ON typ.table_schema = col.table_schema AND typ.table_name = col.table_name AND typ.column_name = col.column_name
 JOIN information_schema.tables tab
   ON tab.table_schema = col.table_schema AND tab.table_name = col.table_name AND tab.table_type = 'BASE TABLE'
 WHERE col.table_schema = 'public'
-  AND col.column_name = 'id'
-  AND col.data_type IN ('character varying', 'text')
+  AND typ.data_type IN ('character varying', 'text')
+  -- Tabellen fremder Bibliotheken (keine URN-IDs) ausnehmen; bei Bedarf ergänzen:
   AND col.table_name NOT LIKE 'databasechangelog%'
-ORDER BY col.table_name
+  AND col.table_name NOT IN ('shedlock', 'flyway_schema_history')
+  AND col.table_name NOT LIKE 'spring_session%'
+  AND col.table_name NOT LIKE 'qrtz\_%'
+ORDER BY col.table_name, col.column_name
 \gexec
 
--- Weitere Spalten (z. B. Fremdschlüssel mit UrnStringConverter) prüfen: oben
---   AND col.column_name = 'id'
--- ersetzen durch z. B.
---   AND col.column_name IN ('id', 'user_id', 'created_by', 'last_modified_by')
+-- Weitere Spalten ohne FK-Constraint, die Urns speichern (UrnStringConverter, z. B. user_id, created_by),
+-- werden nicht automatisch geprüft. Bei Bedarf in Teil (a) z. B.
+--   WHERE c.column_name IN ('id', 'user_id', 'created_by', 'last_modified_by')
+-- eintragen. Hinweis: Diese Converter-Spalten liefern bei ungültigen Werten weiterhin null statt eines Fehlers.
 -- Getestet gegen PostgreSQL 17 mit: 'foo', 'urn:ns', 'URN:ns:nss' (INVALID); 'urn::ns:nss', 'urn:ns: :nss',
--- 'urn:ns:nss:', 'urn:ns:s1:s1:nss', 'urn:ns:a:b:a:nss' (NOT_CANONICAL); 'urn:ns:nss', 'urn:ns:s1:s2:nss' (ok).
+-- 'urn:ns:nss:', 'urn:ns:s1:s1:nss', 'urn:ns:a:b:a:nss' (NOT_CANONICAL); 'urn:ns:nss', 'urn:ns:s1:s2:nss' (ok);
+-- FK-Spalte child.item_id -> item.id mit 'urn:ns:x:x:nss' (NOT_CANONICAL); shedlock.id 'lock' (ausgenommen).
