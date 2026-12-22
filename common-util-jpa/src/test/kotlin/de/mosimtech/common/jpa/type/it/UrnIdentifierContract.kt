@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.assertThrows
 import org.springframework.boot.WebApplicationType
+import org.springframework.data.repository.query.QueryCreationException
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.transaction.support.TransactionTemplate
@@ -280,5 +281,82 @@ abstract class UrnIdentifierContract {
     fun `generated id without preset is uuid v4`() {
         val id = persistItem("random-v4")
         assertEquals(4, java.util.UUID.fromString(id.nameSpecificString).version())
+    }
+
+    @Test
+    fun `ids differing only in sub namespace order are different entities`() {
+        val ab = Urn("test.jpa", "same-nss", linkedSetOf("a", "b"))
+        val ba = Urn("test.jpa", "same-nss", linkedSetOf("b", "a"))
+        assertEquals(ab, ba, "Urn.equals vergleicht Sub-Namespaces als Menge")
+        assertFalse(ab.toUrnString() == ba.toUrnString())
+
+        tx.executeWithoutResult {
+            items.persist(newItem("order-ab").apply { id = ab })
+            items.persist(newItem("order-ba").apply { id = ba })
+        }
+
+        tx.executeWithoutResult {
+            val first = items.findById(ab)!!
+            val second = items.findById(ba)!!
+            assertEquals("order-ab", first.name)
+            assertEquals("order-ba", second.name)
+            assertEquals(ab.toUrnString(), first.id!!.toUrnString())
+            assertEquals(ba.toUrnString(), second.id!!.toUrnString())
+        }
+    }
+
+    @Test
+    fun `user scoped lookups bind urn for id and userId`() {
+        val id = persistItem("user-scoped")
+        val stranger = Urn("user", "someone-else", setOf("keycloak"))
+
+        assertEquals("user-scoped", tx.execute { items.findByIdAndUserId(id, owner) }?.name)
+        assertNull(tx.execute { items.findByIdAndUserId(id, stranger) })
+        assertEquals("user-scoped", tx.execute { items.findByIdAndUserIdAndValidTrue(id, owner) }?.name)
+        assertNull(tx.execute { items.findByIdAndUserIdAndValidFalse(id, owner) })
+        assertEquals("user-scoped", tx.execute { items.findByIdAndUserIdAndValid(id, owner, true) }?.name)
+        assertNull(tx.execute { items.findByIdAndUserIdAndValid(id, owner, false) })
+        assertNull(tx.execute { items.findByIdAndUserIdAndValid(id, stranger, true) })
+    }
+
+    // --- Spring-Data-Abfragen aus Services mit String-ID (Review MoMaSoft-115) ---
+
+    private inline fun <reified R : Any> repo(): R = StringIdQueriesContract.create(em, R::class.java)
+
+    @Test
+    fun `derived queries with urn parameters work`() {
+        val id = persistItem("derived-urn")
+        val queries = repo<StringIdQueriesContract.DerivedUrnIdQueries>()
+        assertEquals(listOf(id), tx.execute { queries.findAllByIdIn(listOf(id)) }!!.map { it.id })
+        assertTrue(tx.execute { queries.existsByIdAndUserId(id, owner) }!!)
+    }
+
+    @Test
+    fun `derived queries with string parameters still work`() {
+        val id = persistItem("derived-string")
+        val queries = repo<StringIdQueriesContract.DerivedStringIdQueries>()
+        assertEquals(listOf(id), tx.execute { queries.findAllByIdIn(listOf(id.toUrnString())) }!!.map { it.id })
+        assertTrue(tx.execute { queries.existsByIdAndUserId(id.toUrnString(), owner) }!!)
+    }
+
+    @Test
+    fun `constructor projection with urn parameter works`() {
+        val id = persistItem("projection-urn")
+        val queries = repo<StringIdQueriesContract.UrnConstructorProjection>()
+        assertEquals(UrnIdView(id), tx.execute { queries.findIdViewByName("projection-urn") })
+    }
+
+    @Test
+    fun `constructor projection with string parameter is a breaking change`() {
+        // BRUCH ab 3.13.0: "new Dto(e.id)" mit String-Konstruktor scheitert schon beim Anlegen des
+        // Repositories (also beim Start des Dienstes). Ersatz: Konstruktor mit Urn oder CAST(e.id AS String).
+        assertThrows<QueryCreationException> { repo<StringIdQueriesContract.StringConstructorProjection>() }
+    }
+
+    @Test
+    fun `constructor projection with cast to string works`() {
+        val id = persistItem("projection-cast")
+        val queries = repo<StringIdQueriesContract.CastStringConstructorProjection>()
+        assertEquals(StringIdView(id.toUrnString()), tx.execute { queries.findIdViewByName("projection-cast") })
     }
 }

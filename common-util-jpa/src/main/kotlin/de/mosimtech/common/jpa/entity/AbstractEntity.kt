@@ -24,6 +24,8 @@ import org.hibernate.annotations.JavaType
  * - Projektionen auf die ID (`SELECT e.id ...`) liefern jetzt [Urn], nicht mehr `String`.
  *   Rückgabetypen wie `List<String>` auf `List<Urn>` umstellen – wegen Type-Erasure meldet der
  *   Compiler das nicht, der Fehler zeigt sich sonst erst als `ClassCastException` beim Zugriff.
+ *   DTO-Konstruktor-Projektionen `new Dto(e.id)` brauchen einen `Urn`-Parameter (oder
+ *   `CAST(e.id AS String)`), sonst startet das Repository nicht.
  * - Parameter dürfen weiter als String gebunden werden (`= :id`, `IN :ids`, `findById(String)`);
  *   [UrnJavaType] wandelt sie um. Bevorzugt ist die [Urn].
  * - Workarounds für Lazy-Proxies (ID über `HibernateProxy` lesen, doppelte FK-Spalten mit
@@ -35,6 +37,13 @@ import org.hibernate.annotations.JavaType
 @EntityListeners(value = [UrnEntityListener::class])
 open class AbstractEntity : Identifiable {
 
+    /**
+     * URN-Identifier, beim Persistieren automatisch erzeugt (v4), sofern nicht vorher gesetzt.
+     *
+     * Achtung: [Urn] ist veränderlich. Die hier gespeicherte Urn nach dem Persistieren nicht mehr
+     * verändern (weder `id` neu setzen noch ihre Felder ändern) – die Spalte ist `updatable = false`,
+     * und der Persistence Context kennt die Entity unter der ursprünglichen ID.
+     */
     @field:Id
     @field:JavaType(UrnJavaType::class)
     @field:Column(name = "id", updatable = false, nullable = false)

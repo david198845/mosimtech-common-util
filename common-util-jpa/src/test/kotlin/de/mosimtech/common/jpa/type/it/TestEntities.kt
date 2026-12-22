@@ -3,6 +3,7 @@ package de.mosimtech.common.jpa.type.it
 import de.mosimtech.common.core.annotations.UrnNamespace
 import de.mosimtech.common.jpa.entity.AbstractBaseEntity
 import de.mosimtech.common.jpa.repository.UrnCrudRepository
+import de.mosimtech.common.jpa.repository.UserUrnRepository
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
@@ -31,7 +32,12 @@ open class TestChildEntity : AbstractBaseEntity() {
 }
 
 @Repository
-interface TestItemRepository : UrnCrudRepository<TestItemEntity>
+interface TestItemRepository : UserUrnRepository<TestItemEntity>
 
 @Repository
 interface TestChildRepository : UrnCrudRepository<TestChildEntity>
+
+/** Ergebnis einer DTO-Konstruktor-Projektion auf die ID (siehe StringIdQueriesTest). */
+data class StringIdView(val id: String)
+
+data class UrnIdView(val id: de.mosimtech.common.core.urn.Urn)

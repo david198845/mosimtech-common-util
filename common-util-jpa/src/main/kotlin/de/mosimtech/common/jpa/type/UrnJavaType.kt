@@ -20,7 +20,15 @@ import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators
  * Identifier selbst vom Typ [Urn] sein, und Hibernate erkennt `getId()` als Identifier-Getter:
  * ein Zugriff auf `entity.id` initialisiert einen Lazy-Proxy nicht mehr.
  *
- * Der Typ wird als unveränderlich behandelt: eine URN wird ersetzt, nie in sich verändert.
+ * Gleichheit und Hash-Code bildet Hibernate über die gespeicherte Textform (`toUrnString()`), nicht
+ * über `Urn.equals`: dieses vergleicht Sub-Namespaces als Menge, sodass `urn:ns:a:b:x` und
+ * `urn:ns:b:a:x` gleich wären – als Identifier aber zwei verschiedene Zeilen sind.
+ *
+ * Der Typ wird als unveränderlich behandelt (keine Kopie, kein Dirty-Check des Inhalts).
+ * [Urn] ist jedoch technisch veränderlich (`namespace`, `nameSpecificString`, … sind `var`):
+ * Eine als ID verwendete Urn darf nach dem Persistieren **nicht** verändert werden – sonst passen
+ * Persistence-Context-Schlüssel und Datenbankzeile nicht mehr zusammen. Für eine andere ID eine neue
+ * Urn verwenden.
  */
 class UrnJavaType : AbstractClassJavaType<Urn>(Urn::class.java, ImmutableMutabilityPlan.instance()) {
 
@@ -29,6 +37,11 @@ class UrnJavaType : AbstractClassJavaType<Urn>(Urn::class.java, ImmutableMutabil
             ?: throw JdbcTypeRecommendationException("No VARCHAR JdbcType registered for Urn")
 
     override fun toString(value: Urn): String = value.toUrnString()
+
+    override fun areEqual(one: Urn?, another: Urn?): Boolean =
+        one === another || (one != null && another != null && one.toUrnString() == another.toUrnString())
+
+    override fun extractHashCode(value: Urn): Int = value.toUrnString().hashCode()
 
     override fun fromString(string: CharSequence): Urn = parseOrFail(string.toString())
 
