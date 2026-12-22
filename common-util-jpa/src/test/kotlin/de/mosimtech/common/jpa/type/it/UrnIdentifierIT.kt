@@ -1,0 +1,222 @@
+package de.mosimtech.common.jpa.type.it
+
+import de.mosimtech.common.core.urn.Urn
+import de.mosimtech.common.jpa.converter.UrnStringConverter
+import jakarta.persistence.EntityManager
+import org.hibernate.Hibernate
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.springframework.boot.WebApplicationType
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.transaction.support.TransactionTemplate
+
+/**
+ * Beweist, dass der Identifier als [Urn] (Hibernate-JavaType) alle bisherigen Automatismen
+ * behält und Lazy-Proxies beim Lesen der ID nicht mehr initialisiert werden (MoMaSoft-115).
+ */
+class UrnIdentifierIT {
+
+    // Kontext von Hand gestartet: die SpringExtension (spring-test 7) braucht JUnit >= 5.13,
+    // dieses Projekt testet mit JUnit 5.10.
+    companion object {
+        private lateinit var context: ConfigurableApplicationContext
+
+        @JvmStatic
+        @BeforeAll
+        fun startContext() {
+            context = SpringApplicationBuilder(JpaTestApplication::class.java)
+                .web(WebApplicationType.NONE)
+                .properties("spring.main.banner-mode=off", "spring.jpa.hibernate.ddl-auto=create-drop",
+                    "spring.jpa.properties.jakarta.persistence.validation.mode=none")
+                .run()
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun stopContext() = context.close()
+    }
+
+    private val tx: TransactionTemplate get() = context.getBean(TransactionTemplate::class.java)
+    private val em: EntityManager get() = context.getBean(EntityManager::class.java)
+    private val items: TestItemRepository get() = context.getBean(TestItemRepository::class.java)
+    private val children: TestChildRepository get() = context.getBean(TestChildRepository::class.java)
+
+    private val owner = Urn("user", "owner-1", setOf("keycloak"))
+
+    private fun newItem(name: String) = TestItemEntity().apply {
+        this.name = name
+        this.userId = owner
+    }
+
+    private fun persistItem(name: String): Urn = tx.execute {
+        val item = newItem(name)
+        items.persist(item)
+        item.id!!
+    }!!
+
+    @Test
+    fun `persist generates urn from UrnNamespace`() {
+        val item = newItem("generated")
+        assertNull(item.id)
+        assertTrue(item.isNew())
+
+        tx.executeWithoutResult { items.persist(item) }
+
+        val id = requireNotNull(item.id)
+        assertEquals("test.jpa", id.namespace)
+        assertEquals(setOf("item"), id.subNamespaceIdentifier)
+        assertFalse(id.isDefault())
+        assertFalse(item.isNew())
+    }
+
+    @Test
+    fun `id is stored as the same varchar string as UrnStringConverter`() {
+        val id = persistItem("roundtrip")
+
+        val raw = tx.execute {
+            em.createNativeQuery("SELECT id FROM test_items WHERE name = 'roundtrip'").singleResult as String
+        }
+        assertEquals(UrnStringConverter().convertToDatabaseColumn(id), raw)
+        assertEquals(id.toUrnString(), raw)
+
+        val column = tx.execute {
+            em.createNativeQuery(
+                "SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS " +
+                        "WHERE TABLE_NAME = 'TEST_ITEMS' AND COLUMN_NAME = 'ID'"
+            ).singleResult as Array<*>
+        }!!
+        assertEquals("CHARACTER VARYING", column[0])
+        assertEquals(255L, (column[1] as Number).toLong())
+    }
+
+    @Test
+    fun `row written as plain string is read back as equal urn`() {
+        val raw = "urn:test.jpa:item:legacy-0001"
+        tx.executeWithoutResult {
+            em.createNativeQuery(
+                "INSERT INTO test_items (id, name, user_id, created_by, creation_date, revision, valid) " +
+                        "VALUES (?1, 'legacy', ?2, ?2, CURRENT_TIMESTAMP, 0, true)"
+            ).setParameter(1, raw).setParameter(2, owner.toUrnString()).executeUpdate()
+        }
+
+        val loaded = requireNotNull(tx.execute { items.findById(Urn.parse(raw)!!) })
+        assertEquals(raw, loaded.id!!.toUrnString())
+
+        // Update an dieser Zeile muss die WHERE-Klausel mit dem unveränderten String treffen.
+        tx.executeWithoutResult {
+            val managed = items.findById(Urn.parse(raw)!!)!!
+            managed.name = "legacy-updated"
+        }
+        assertEquals("legacy-updated", tx.execute { items.findById(Urn.parse(raw)!!)!!.name })
+    }
+
+    @Test
+    fun `reading id of getReference proxy does not initialise it`() {
+        val id = persistItem("proxy")
+
+        tx.executeWithoutResult {
+            val ref = em.getReference(TestItemEntity::class.java, id)
+            assertFalse(Hibernate.isInitialized(ref))
+            assertEquals(id, ref.id)
+            assertFalse(Hibernate.isInitialized(ref), "reading ref.id must not initialise the proxy")
+        }
+    }
+
+    @Test
+    fun `reading id of lazy association does not initialise it`() {
+        val itemId = persistItem("parent")
+        val childId = tx.execute {
+            val child = TestChildEntity().apply {
+                userId = owner
+                item = em.getReference(TestItemEntity::class.java, itemId)
+            }
+            children.persist(child)
+            child.id!!
+        }!!
+
+        tx.executeWithoutResult {
+            em.clear()
+            val child = children.findById(childId)!!
+            val lazyItem = child.item
+            assertFalse(Hibernate.isInitialized(lazyItem))
+            assertEquals(itemId, lazyItem.id)
+            assertFalse(Hibernate.isInitialized(lazyItem), "reading child.item.id must not initialise the proxy")
+        }
+    }
+
+    @Test
+    fun `UrnCrudRepository finds, checks and deletes by urn`() {
+        val id = persistItem("repo")
+
+        assertEquals("repo", tx.execute { items.findById(id) }?.name)
+        assertTrue(tx.execute { items.existsById(id) }!!)
+        assertNull(tx.execute { items.findById(Urn("test.jpa", "missing", setOf("item"))) })
+
+        tx.executeWithoutResult { items.deleteById(id) }
+        assertFalse(tx.execute { items.existsById(id) }!!)
+    }
+
+    @Test
+    fun `string based lookups keep working via coercion`() {
+        val id = persistItem("string-lookup")
+
+        // Spring-Data-Methoden mit String-ID (Repository ist weiterhin <T, String> typisiert)
+        assertEquals("string-lookup", tx.execute { items.findById(id.toUrnString()) }?.orElse(null)?.name)
+        assertTrue(tx.execute { items.existsById(id.toUrnString()) }!!)
+
+        // Eigene JPQL in Services, die die ID noch als String binden
+        val viaJpql = tx.execute {
+            em.createQuery("SELECT t FROM TestItemEntity t WHERE t.id = :id", TestItemEntity::class.java)
+                .setParameter("id", id.toUrnString())
+                .singleResult
+        }
+        assertEquals(id, viaJpql?.id)
+
+        // IN-Liste mit String-IDs (z. B. @Query("... WHERE e.id IN :ids") mit Collection<String>)
+        val viaInList = tx.execute {
+            em.createQuery("SELECT t FROM TestItemEntity t WHERE t.id IN :ids", TestItemEntity::class.java)
+                .setParameter("ids", listOf(id.toUrnString(), "urn:test.jpa:item:does-not-exist"))
+                .resultList
+        }!!
+        assertEquals(listOf(id), viaInList.map { it.id })
+    }
+
+    @Test
+    fun `selecting the id returns Urn objects, not strings`() {
+        // Verhaltensänderung: "SELECT t.id" lieferte bisher String (_id), jetzt Urn.
+        val id = persistItem("select-id")
+        val selected = tx.execute {
+            em.createQuery("SELECT t.id FROM TestItemEntity t WHERE t.name = 'select-id'").singleResult
+        }
+        assertEquals(id, selected)
+        assertTrue(selected is Urn)
+    }
+
+    @Test
+    fun `sub namespace query on id still works`() {
+        val id = persistItem("namespace")
+        val found = tx.execute { items.findBySubNamespace("item") }!!
+        assertTrue(found.any { it.id == id })
+    }
+
+    @Test
+    fun `auditing fields are filled automatically`() {
+        val id = persistItem("audited")
+
+        val item = tx.execute { items.findById(id) }!!
+        assertNotNull(item.creationDate)
+        assertNotNull(item.lastModifiedDate)
+        assertEquals(Urn("user", "SYSTEM"), item.createdBy)
+        assertEquals(Urn("user", "SYSTEM"), item.lastModifiedBy)
+        assertEquals(0L, item.version)
+        assertTrue(item.valid)
+        assertEquals(owner, item.userId)
+    }
+}

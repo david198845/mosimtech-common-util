@@ -36,12 +36,12 @@ open class UrnCrudRepositoryImpl<T : AbstractEntity>(
      * @param id the unique identifier of the entity in the form of Urn.
      * @return an Optional containing the entity if found, or an empty Optional if no entity matches the id.
      */
-    override fun findById(id: Urn): T? = super.findById(id.toUrnString()).orElse(null)
+    override fun findById(id: Urn): T? = entityManager.find(entityInformation.javaType, id)
 
     fun findByIdAndUserId(id: Urn, userId: Urn): T? {
         val jpql = "SELECT t FROM ${getEntityName()} t WHERE :id = t.id AND :userId = t.userId"
         val query = entityManager.createQuery(jpql, entityInformation.javaType)
-        query.setParameter("id", id.toUrnString())
+        query.setParameter("id", id)
         query.setParameter("userId", userId)
         return try {
             query.singleResult
@@ -54,7 +54,7 @@ open class UrnCrudRepositoryImpl<T : AbstractEntity>(
     fun findByIdAndUserIdAndValidTrue(id: Urn, userId: Urn): T? {
         val jpql = "SELECT t FROM ${getEntityName()} t WHERE t.id = :id AND t.userId = :userId AND t.valid = true"
         val query = entityManager.createQuery(jpql, entityInformation.javaType)
-        query.setParameter("id", id.toUrnString())
+        query.setParameter("id", id)
         query.setParameter("userId", userId)
         return try {
             query.singleResult
@@ -66,7 +66,7 @@ open class UrnCrudRepositoryImpl<T : AbstractEntity>(
     fun findByIdAndUserIdAndValidFalse(id: Urn, userId: Urn): T? {
         val jpql = "SELECT t FROM ${getEntityName()} t WHERE t.id = :id AND t.userId = :userId AND t.valid = false"
         val query = entityManager.createQuery(jpql, entityInformation.javaType)
-        query.setParameter("id", id.toUrnString())
+        query.setParameter("id", id)
         query.setParameter("userId", userId)
         return try {
             query.singleResult
@@ -78,7 +78,7 @@ open class UrnCrudRepositoryImpl<T : AbstractEntity>(
     fun findByIdAndUserIdAndValid(id: Urn, userId: Urn, valid: Boolean): T? {
         val jpql = "SELECT t FROM ${getEntityName()} t WHERE t.id = :id AND t.userId = :userId AND t.valid = :valid"
         val query = entityManager.createQuery(jpql, entityInformation.javaType)
-        query.setParameter("id", id.toUrnString())
+        query.setParameter("id", id)
         query.setParameter("userId", userId.toUrnString())
         query.setParameter("valid", valid)
         return try {
@@ -103,14 +103,19 @@ open class UrnCrudRepositoryImpl<T : AbstractEntity>(
      * @param id the unique identifier of the entity in the form of Urn.
      * @return true if an entity with the given identifier exists, false otherwise.
      */
-    override fun existsById(id: Urn): Boolean = super.existsById(id.toUrnString())
+    override fun existsById(id: Urn): Boolean =
+        entityManager.createQuery("SELECT COUNT(t) FROM ${getEntityName()} t WHERE t.id = :id", Long::class.javaObjectType)
+            .setParameter("id", id)
+            .singleResult > 0
 
     /**
      * Deletes an entity identified by its unique identifier.
      *
      * @param id the unique identifier of the entity in the form of Urn.
      */
-    override fun deleteById(id: Urn) = super.deleteById(id.toUrnString())
+    override fun deleteById(id: Urn) {
+        findById(id)?.let { delete(it) }
+    }
 
     /**
      * Finds and returns a list of entities whose namespace matches the specified value.

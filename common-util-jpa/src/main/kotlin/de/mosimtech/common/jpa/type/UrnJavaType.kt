@@ -1,0 +1,75 @@
+package de.mosimtech.common.jpa.type
+
+import de.mosimtech.common.core.urn.Urn
+import org.hibernate.type.SqlTypes
+import org.hibernate.type.descriptor.WrapperOptions
+import org.hibernate.type.descriptor.java.AbstractClassJavaType
+import org.hibernate.type.descriptor.java.CoercionException
+import org.hibernate.type.descriptor.java.ImmutableMutabilityPlan
+import org.hibernate.type.descriptor.java.spi.JdbcTypeRecommendationException
+import org.hibernate.type.descriptor.jdbc.JdbcType
+import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators
+
+/**
+ * Hibernate-Java-Typ für [Urn].
+ *
+ * Bildet eine URN auf eine `VARCHAR`-Spalte ab, und zwar in exakt derselben Textform wie der
+ * [de.mosimtech.common.jpa.converter.UrnStringConverter] (`Urn.toUrnString()` / `Urn.parse()`).
+ *
+ * Anders als ein `AttributeConverter` ist ein Java-Typ auch am `@Id` erlaubt. Dadurch kann der
+ * Identifier selbst vom Typ [Urn] sein, und Hibernate erkennt `getId()` als Identifier-Getter:
+ * ein Zugriff auf `entity.id` initialisiert einen Lazy-Proxy nicht mehr.
+ *
+ * Der Typ wird als unveränderlich behandelt: eine URN wird ersetzt, nie in sich verändert.
+ */
+class UrnJavaType : AbstractClassJavaType<Urn>(Urn::class.java, ImmutableMutabilityPlan.instance()) {
+
+    override fun getRecommendedJdbcType(indicators: JdbcTypeIndicators): JdbcType =
+        indicators.typeConfiguration.jdbcTypeRegistry.getDescriptor(SqlTypes.VARCHAR)
+            ?: throw JdbcTypeRecommendationException("No VARCHAR JdbcType registered for Urn")
+
+    override fun toString(value: Urn): String = value.toUrnString()
+
+    override fun fromString(string: CharSequence): Urn = parseOrFail(string.toString())
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <X : Any?> unwrap(value: Urn?, type: Class<X>, options: WrapperOptions): X? {
+        if (value == null) return null
+        return when {
+            Urn::class.java.isAssignableFrom(type) -> value as X
+            String::class.java.isAssignableFrom(type) || CharSequence::class.java == type -> value.toUrnString() as X
+            else -> throw unknownUnwrap(type)
+        }
+    }
+
+    override fun <X : Any?> wrap(value: X?, options: WrapperOptions): Urn? = when (value) {
+        null -> null
+        is Urn -> value
+        is CharSequence -> parseOrFail(value.toString())
+        else -> throw unknownWrap(value.javaClass)
+    }
+
+    /**
+     * Erlaubt, dass Aufrufer weiterhin den URN-String übergeben, z. B. `findById("urn:...")`
+     * aus dem String-typisierten Spring-Data-Repository oder `setParameter("id", "urn:...")`.
+     *
+     * Nicht umwandelbare Werte werfen eine [CoercionException]: Hibernate fängt sie z. B. beim
+     * Binden einer Collection an `IN :ids` ab und bindet dann die Elemente einzeln.
+     */
+    override fun coerce(value: Any?): Urn? = when (value) {
+        null -> null
+        is Urn -> value
+        is CharSequence -> Urn.parse(value.toString())
+            ?: throw CoercionException("Not a valid URN: '$value'")
+        else -> throw CoercionException("Cannot coerce ${value.javaClass.name} to Urn")
+    }
+
+    private fun parseOrFail(value: String): Urn =
+        Urn.parse(value) ?: throw IllegalArgumentException("Not a valid URN: '$value'")
+
+    companion object {
+        /** Gemeinsame Instanz; der Typ ist zustandslos. */
+        @JvmField
+        val INSTANCE = UrnJavaType()
+    }
+}
