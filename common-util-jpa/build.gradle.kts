@@ -31,6 +31,7 @@ dependencies {
 
     // Test Dependencies
     testImplementation(libs.h2.database)
+    testRuntimeOnly(libs.postgresql)
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.mockito.core)

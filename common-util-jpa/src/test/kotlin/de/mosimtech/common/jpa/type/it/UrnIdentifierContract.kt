@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.assertThrows
 import org.springframework.boot.WebApplicationType
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
@@ -20,42 +22,56 @@ import org.springframework.transaction.support.TransactionTemplate
 /**
  * Beweist, dass der Identifier als [Urn] (Hibernate-JavaType) alle bisherigen Automatismen
  * behält und Lazy-Proxies beim Lesen der ID nicht mehr initialisiert werden (MoMaSoft-115).
+ *
+ * Läuft gegen jede Datenbank, die eine Unterklasse über [databaseProperties] einstellt
+ * (H2 immer, PostgreSQL optional).
  */
-class UrnIdentifierIT {
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class UrnIdentifierContract {
+
+    protected lateinit var context: ConfigurableApplicationContext
+
+    /** Datenbankspezifische Spring-Properties (leer = eingebettete H2). */
+    protected abstract fun databaseProperties(): List<String>
 
     // Kontext von Hand gestartet: die SpringExtension (spring-test 7) braucht JUnit >= 5.13,
     // dieses Projekt testet mit JUnit 5.10.
-    companion object {
-        private lateinit var context: ConfigurableApplicationContext
-
-        @JvmStatic
-        @BeforeAll
-        fun startContext() {
-            context = SpringApplicationBuilder(JpaTestApplication::class.java)
-                .web(WebApplicationType.NONE)
-                .properties("spring.main.banner-mode=off", "spring.jpa.hibernate.ddl-auto=create-drop",
-                    "spring.jpa.properties.jakarta.persistence.validation.mode=none")
-                .run()
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun stopContext() = context.close()
+    @BeforeAll
+    fun startContext() {
+        val properties = listOf(
+            "spring.main.banner-mode=off",
+            "spring.jpa.hibernate.ddl-auto=create-drop",
+            "spring.jpa.properties.jakarta.persistence.validation.mode=none",
+        ) + databaseProperties()
+        context = SpringApplicationBuilder(JpaTestApplication::class.java)
+            .web(WebApplicationType.NONE)
+            .properties(*properties.toTypedArray())
+            .run()
     }
 
-    private val tx: TransactionTemplate get() = context.getBean(TransactionTemplate::class.java)
-    private val em: EntityManager get() = context.getBean(EntityManager::class.java)
-    private val items: TestItemRepository get() = context.getBean(TestItemRepository::class.java)
+    @AfterAll
+    fun stopContext() = context.close()
+
+    protected val tx: TransactionTemplate get() = context.getBean(TransactionTemplate::class.java)
+    protected val em: EntityManager get() = context.getBean(EntityManager::class.java)
+    protected val items: TestItemRepository get() = context.getBean(TestItemRepository::class.java)
     private val children: TestChildRepository get() = context.getBean(TestChildRepository::class.java)
 
-    private val owner = Urn("user", "owner-1", setOf("keycloak"))
+    protected val owner = Urn("user", "owner-1", setOf("keycloak"))
 
-    private fun newItem(name: String) = TestItemEntity().apply {
+    protected fun newItem(name: String) = TestItemEntity().apply {
         this.name = name
         this.userId = owner
     }
 
-    private fun persistItem(name: String): Urn = tx.execute {
+    protected fun insertRaw(id: String, name: String) = tx.executeWithoutResult {
+        em.createNativeQuery(
+            "INSERT INTO test_items (id, name, user_id, created_by, creation_date, revision, valid) " +
+                    "VALUES (?1, ?2, ?3, ?3, CURRENT_TIMESTAMP, 0, true)"
+        ).setParameter(1, id).setParameter(2, name).setParameter(3, owner.toUrnString()).executeUpdate()
+    }
+
+    protected fun persistItem(name: String): Urn = tx.execute {
         val item = newItem(name)
         items.persist(item)
         item.id!!
@@ -88,8 +104,8 @@ class UrnIdentifierIT {
 
         val column = tx.execute {
             em.createNativeQuery(
-                "SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS " +
-                        "WHERE TABLE_NAME = 'TEST_ITEMS' AND COLUMN_NAME = 'ID'"
+                "SELECT UPPER(DATA_TYPE), CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS " +
+                        "WHERE UPPER(TABLE_NAME) = 'TEST_ITEMS' AND UPPER(COLUMN_NAME) = 'ID'"
             ).singleResult as Array<*>
         }!!
         assertEquals("CHARACTER VARYING", column[0])
@@ -99,12 +115,7 @@ class UrnIdentifierIT {
     @Test
     fun `row written as plain string is read back as equal urn`() {
         val raw = "urn:test.jpa:item:legacy-0001"
-        tx.executeWithoutResult {
-            em.createNativeQuery(
-                "INSERT INTO test_items (id, name, user_id, created_by, creation_date, revision, valid) " +
-                        "VALUES (?1, 'legacy', ?2, ?2, CURRENT_TIMESTAMP, 0, true)"
-            ).setParameter(1, raw).setParameter(2, owner.toUrnString()).executeUpdate()
-        }
+        insertRaw(raw, "legacy")
 
         val loaded = requireNotNull(tx.execute { items.findById(Urn.parse(raw)!!) })
         assertEquals(raw, loaded.id!!.toUrnString())
@@ -218,5 +229,34 @@ class UrnIdentifierIT {
         assertEquals(0L, item.version)
         assertTrue(item.valid)
         assertEquals(owner, item.userId)
+    }
+
+    @Test
+    fun `invalid id in database fails with the column value in the message`() {
+        insertRaw("not-a-urn-4711", "broken")
+
+        val error = assertThrows<RuntimeException> {
+            tx.execute {
+                em.createQuery("SELECT t FROM TestItemEntity t WHERE t.name = 'broken'", TestItemEntity::class.java)
+                    .resultList
+            }
+        }
+        val messages = generateSequence<Throwable>(error) { it.cause }.mapNotNull { it.message }.toList()
+        assertTrue(messages.any { "not-a-urn-4711" in it }, "messages: $messages")
+
+        tx.executeWithoutResult {
+            em.createNativeQuery("DELETE FROM test_items WHERE name = 'broken'").executeUpdate()
+        }
+    }
+
+    @Test
+    fun `id set before persist is kept by the listener`() {
+        val preset = Urn("test.jpa", "fixed-0001", setOf("item"))
+        val item = newItem("preset").apply { id = preset }
+
+        tx.executeWithoutResult { items.persist(item) }
+
+        assertEquals(preset, item.id)
+        assertEquals("preset", tx.execute { items.findById(preset) }?.name)
     }
 }

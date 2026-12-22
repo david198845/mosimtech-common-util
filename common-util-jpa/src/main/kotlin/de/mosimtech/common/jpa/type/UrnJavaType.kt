@@ -64,8 +64,14 @@ class UrnJavaType : AbstractClassJavaType<Urn>(Urn::class.java, ImmutableMutabil
         else -> throw CoercionException("Cannot coerce ${value.javaClass.name} to Urn")
     }
 
+    /**
+     * Wandelt einen Spaltenwert in eine [Urn]. Ein ungültiger Wert (z. B. Altdaten ohne `urn:`-Präfix)
+     * führt zu einer klaren Fehlermeldung mit dem Wert, statt später als `null`-ID aufzufallen.
+     */
     private fun parseOrFail(value: String): Urn =
-        Urn.parse(value) ?: throw IllegalArgumentException("Not a valid URN: '$value'")
+        Urn.parse(value) ?: throw IllegalArgumentException(
+            "Invalid URN value '$value' in identifier column, expected 'urn:<namespace>[:<snid>...]:<nss>'"
+        )
 
     companion object {
         /** Gemeinsame Instanz; der Typ ist zustandslos. */

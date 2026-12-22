@@ -25,6 +25,13 @@ import org.springframework.data.repository.NoRepositoryBean
  * - `findBySubNamespace(subNamespace: String): List<T>`: Finds all entities by a specific sub-namespace.
  * - `findByNamespaceAndSubNamespace(namespace: String, subNamespace: String): List<T>`: Finds all entities by both namespace and sub-namespace.
  *
+ * ID-Typ (ab 3.13.0, MoMaSoft-115):
+ * Die Entity-ID ist ein echtes [de.mosimtech.common.core.urn.Urn]-Attribut. Der generische ID-Typ
+ * bleibt aus Kompatibilitätsgründen `String`; `findById(String)` und Co. funktionieren weiter, weil
+ * Hibernate den String in eine Urn umwandelt. Eigene Abfragen, die die ID selektieren
+ * (`@Query("SELECT e.id FROM ...")`), liefern jedoch Urn-Objekte – deklariere sie als `List<Urn>`,
+ * nicht als `List<String>`.
+ *
  * Note:
  * This is a Spring Data repository interface and should be used with Spring's JPA repository mechanism.
  * The `@NoRepositoryBean` annotation ensures that no instance of this interface is created directly.

@@ -16,7 +16,20 @@ import org.hibernate.annotations.JavaType
  * die ID, ohne den Proxy zu initialisieren.
  *
  * Neue Entities bekommen ihre URN beim Persistieren automatisch über den [UrnEntityListener]
- * (Namespace aus `@UrnNamespace`).
+ * (Namespace aus `@UrnNamespace`). Eine vor dem Persistieren gesetzte ID bleibt erhalten.
+ *
+ * **Migrationshinweis für Dienste (ab 3.13.0, MoMaSoft-115):**
+ * - Das private Feld `_id: String` gibt es nicht mehr. Reflection auf `_id` (z. B. in Tests)
+ *   durch `entity.id = urn` ersetzen; JPQL immer über `e.id`.
+ * - Projektionen auf die ID (`SELECT e.id ...`) liefern jetzt [Urn], nicht mehr `String`.
+ *   Rückgabetypen wie `List<String>` auf `List<Urn>` umstellen – wegen Type-Erasure meldet der
+ *   Compiler das nicht, der Fehler zeigt sich sonst erst als `ClassCastException` beim Zugriff.
+ * - Parameter dürfen weiter als String gebunden werden (`= :id`, `IN :ids`, `findById(String)`);
+ *   [UrnJavaType] wandelt sie um. Bevorzugt ist die [Urn].
+ * - Workarounds für Lazy-Proxies (ID über `HibernateProxy` lesen, doppelte FK-Spalten mit
+ *   `insertable = false, updatable = false`) sind nicht mehr nötig: `ref.id` initialisiert nicht.
+ * - Ein ungültiger Wert in der Spalte `id` führt beim Laden zu einem Fehler mit dem Wert in der
+ *   Meldung (bisher: `id == null`).
  */
 @MappedSuperclass
 @EntityListeners(value = [UrnEntityListener::class])
