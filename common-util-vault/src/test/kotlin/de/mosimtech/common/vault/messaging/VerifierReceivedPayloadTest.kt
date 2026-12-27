@@ -78,6 +78,24 @@ class VerifierReceivedPayloadTest {
         ).isTrue()
     }
 
+    /** Der Nachrichtenwandler schreibt in Deklarationsreihenfolge und mit `null`, signiert ist sortiert und ohne `null`. */
+    @Test
+    fun `wire order and nulls differ from the signed form at every level`() {
+        acceptOnly("""{"items":[{"a":1,"b":{"x":"1","y":"2"}}],"text":"hallo"}""")
+
+        val sent = """{"text":"hallo","none":null,"items":[{"b":{"y":"2","x":"1"},"none":null,"a":1}]}"""
+        assertThat(verifier.verify(envelope(ReceiverDto("hallo")), "svc", null, body(sent))).isTrue()
+    }
+
+    @Test
+    fun `changed list order is rejected`() {
+        acceptOnly("""{"items":["a","b"],"text":"hallo"}""")
+
+        assertThat(
+            verifier.verify(envelope(ReceiverDto("hallo")), "svc", null, body("""{"text":"hallo","items":["b","a"]}"""))
+        ).isFalse()
+    }
+
     @Test
     fun `decimal places of amounts are preserved`() {
         acceptOnly("""{"amount":10.00}""")
