@@ -7,7 +7,7 @@ Microservice-Architekturen.
 
 ## Überblick
 
-Die MoSimTech Common Utility Bibliothek (Version 3.13.0) ist eine umfassende Sammlung von Hilfsfunktionen, Basisklassen und
+Die MoSimTech Common Utility Bibliothek (Version 3.13.1) ist eine umfassende Sammlung von Hilfsfunktionen, Basisklassen und
 Integrationen für moderne Microservice-Anwendungen. Sie unterstützt verschiedene Datenbanktechnologien, Messaging-Systeme
 und bietet standardisierte Komponenten für häufig benötigte Funktionalitäten.
 
@@ -130,7 +130,7 @@ dependencies {
     <dependency>
         <groupId>de.modulix.mosimtech</groupId>
         <artifactId>mosimtech-common-util</artifactId>
-        <version>3.13.0</version>
+        <version>3.13.1</version>
     </dependency>
 </dependencies>
 ```

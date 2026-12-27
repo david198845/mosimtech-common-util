@@ -45,6 +45,10 @@ abstract class UrnIdentifierContract {
             "spring.main.banner-mode=off",
             "spring.jpa.hibernate.ddl-auto=create-drop",
             "spring.jpa.properties.jakarta.persistence.validation.mode=none",
+            // Gebündelte Schreibzugriffe wie in den Diensten: Hibernate sortiert die Updates dann nach der ID
+            "spring.jpa.properties.hibernate.jdbc.batch_size=50",
+            "spring.jpa.properties.hibernate.order_inserts=true",
+            "spring.jpa.properties.hibernate.order_updates=true",
         ) + databaseProperties()
         context = SpringApplicationBuilder(JpaTestApplication::class.java)
             .web(WebApplicationType.NONE)
@@ -129,6 +133,18 @@ abstract class UrnIdentifierContract {
             managed.name = "legacy-updated"
         }
         assertEquals("legacy-updated", tx.execute { items.findById(Urn.parse(raw)!!)!!.name })
+    }
+
+    @Test
+    fun `several updates in one transaction are ordered by id`() {
+        val ids = listOf("batch-a", "batch-b", "batch-c").map { persistItem(it) }
+
+        tx.executeWithoutResult {
+            ids.forEach { id -> items.findById(id)!!.name += "-updated" }
+        }
+
+        val names = tx.execute { ids.map { items.findById(it)!!.name } }
+        assertEquals(listOf("batch-a-updated", "batch-b-updated", "batch-c-updated"), names)
     }
 
     @Test

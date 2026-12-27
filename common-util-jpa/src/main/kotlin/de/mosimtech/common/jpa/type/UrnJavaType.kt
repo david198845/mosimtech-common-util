@@ -24,13 +24,21 @@ import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators
  * über `Urn.equals`: dieses vergleicht Sub-Namespaces als Menge, sodass `urn:ns:a:b:x` und
  * `urn:ns:b:a:x` gleich wären – als Identifier aber zwei verschiedene Zeilen sind.
  *
+ * Auch die Reihenfolge folgt der Textform. [Urn] ist nicht `Comparable`, Hibernate braucht für
+ * `hibernate.order_updates` aber einen Vergleicher: Ohne ihn bricht der Flush ab, sobald eine Transaktion
+ * mehrere Entities derselben Klasse ändert.
+ *
  * Der Typ wird als unveränderlich behandelt (keine Kopie, kein Dirty-Check des Inhalts).
  * [Urn] ist jedoch technisch veränderlich (`namespace`, `nameSpecificString`, … sind `var`):
  * Eine als ID verwendete Urn darf nach dem Persistieren **nicht** verändert werden – sonst passen
  * Persistence-Context-Schlüssel und Datenbankzeile nicht mehr zusammen. Für eine andere ID eine neue
  * Urn verwenden.
  */
-class UrnJavaType : AbstractClassJavaType<Urn>(Urn::class.java, ImmutableMutabilityPlan.instance()) {
+class UrnJavaType : AbstractClassJavaType<Urn>(
+    Urn::class.java,
+    ImmutableMutabilityPlan.instance(),
+    compareBy(Urn::toUrnString),
+) {
 
     override fun getRecommendedJdbcType(indicators: JdbcTypeIndicators): JdbcType =
         indicators.typeConfiguration.jdbcTypeRegistry.getDescriptor(SqlTypes.VARCHAR)
