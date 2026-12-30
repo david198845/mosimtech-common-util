@@ -10,6 +10,7 @@ import net.ttddyy.observation.boot.autoconfigure.DataSourceObservationAutoConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
+import org.springframework.boot.SpringApplication
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -21,6 +22,7 @@ import javax.sql.DataSource
 class VaultCredentialsWithTracingTest {
 
     private val runner = ApplicationContextRunner()
+        .withInitializer { TracingDefaultsEnvironmentPostProcessor().postProcessEnvironment(it.environment, SpringApplication()) }
         .withConfiguration(
             AutoConfigurations.of(
                 DataSourceAutoConfiguration::class.java,
@@ -34,7 +36,6 @@ class VaultCredentialsWithTracingTest {
         .withBean(VaultOperations::class.java, { mock<VaultOperations>() })
         .withPropertyValues(
             "spring.application.name=momasoft-test-service",
-            "jdbc.includes=query",
             "spring.datasource.url=jdbc:h2:mem:vault-with-tracing",
             "spring.datasource.username=first",
         )

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
+import java.lang.reflect.Proxy
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -28,7 +29,6 @@ import javax.sql.DataSource
         "spring.test.tracing.export=true",
         "management.tracing.sampling.probability=1.0",
         "management.opentelemetry.tracing.export.otlp.endpoint=http://127.0.0.1:1/v1/traces",
-        "jdbc.includes=query",
     ],
 )
 class TracingAutoConfigurationTest {
@@ -95,6 +95,25 @@ class TracingAutoConfigurationTest {
         request.stop()
 
         assertThat(flush().map { it.name }).containsExactlyInAnyOrder("get", "request")
+    }
+
+    /** Je gelesener Zeile ein Eintrag im Speicher legt bei großen Abfragen den Dienst lahm. */
+    @Test
+    fun `without any setting only the query is recorded and not every row`() {
+        val request = Observation.start("request", observations)
+        request.openScope().use {
+            dataSource.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    val rows = statement.executeQuery("select x from system_range(1, 1000)")
+                    assertThat(Proxy.isProxyClass(rows.javaClass)).describedAs("jede Zeile liefe durch den Proxy").isFalse()
+                    while (rows.next()) rows.getString(1)
+                    rows.close()
+                }
+            }
+        }
+        request.stop()
+
+        assertThat(flush().map { it.name }).containsExactlyInAnyOrder("query", "request")
     }
 
     private fun redisCommand(name: String) =
