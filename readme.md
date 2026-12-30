@@ -7,9 +7,24 @@ Microservice-Architekturen.
 
 ## Überblick
 
-Die MoSimTech Common Utility Bibliothek (Version 3.13.2) ist eine umfassende Sammlung von Hilfsfunktionen, Basisklassen und
+Die MoSimTech Common Utility Bibliothek (Version 3.14.0) ist eine umfassende Sammlung von Hilfsfunktionen, Basisklassen und
 Integrationen für moderne Microservice-Anwendungen. Sie unterstützt verschiedene Datenbanktechnologien, Messaging-Systeme
 und bietet standardisierte Komponenten für häufig benötigte Funktionalitäten.
+
+## Neu in 3.14.0: Traces nach Jaeger
+
+`common-util-tracing` einbinden genügt. Das Modul bringt OpenTelemetry, den OTLP-Versand und Spans je
+Datenbankabfrage mit, entfernt vor dem Versand Adressparameter, Fehlertexte und Bot-Schlüssel und führt Traces
+über RabbitMQ weiter. `micrometer-tracing-bridge-brave` vorher aus dem Dienst entfernen.
+
+- **Consul:** `management.opentelemetry.tracing.export.otlp.endpoint`, `management.tracing.sampling.probability`
+  und `jdbc.includes: query` setzen. Ohne Adresse wird nichts gesendet.
+- **Datenquelle:** Um sie liegt ein Proxy. `DataSource` statt `HikariDataSource` injizieren und den Pool über
+  `dataSource.unwrap(HikariDataSource::class.java)` holen; kein `@RefreshScope` an der Datenquelle, sonst
+  entsteht kein Proxy. `common-util-vault` kommt ab dieser Fassung damit zurecht.
+- **HTTP-Aufrufe:** Den `RestClient.Builder`/`WebClient.Builder` von Spring Boot verwenden. Wer selbst
+  `WebClient.builder()` aufruft, setzt `.observationRegistry(...)`.
+- **Abschalten:** `jdbc.datasource-proxy.enabled: false`, `mosimtech.tracing.rabbit.enabled: false`.
 
 ## Upgrade auf 3.13.0
 
@@ -130,7 +145,7 @@ dependencies {
     <dependency>
         <groupId>de.modulix.mosimtech</groupId>
         <artifactId>mosimtech-common-util</artifactId>
-        <version>3.13.2</version>
+        <version>3.14.0</version>
     </dependency>
 </dependencies>
 ```

@@ -1,0 +1,2 @@
+de.mosimtech.common.tracing.TracingAutoConfiguration
+de.mosimtech.common.tracing.RabbitTracingAutoConfiguration

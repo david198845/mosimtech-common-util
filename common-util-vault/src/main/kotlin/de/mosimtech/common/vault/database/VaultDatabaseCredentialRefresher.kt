@@ -5,6 +5,7 @@ import de.mosimtech.common.core.dto.vault.CredentialDTO
 import de.mosimtech.common.core.dto.vault.VaultCredentialsRefreshedEvent
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
+import javax.sql.DataSource
 
 /**
  * Setzt neue Vault-Datenbank-Zugangsdaten in den HikariCP-Pool und mustert die bestehenden
@@ -16,15 +17,17 @@ import org.springframework.context.ApplicationEventPublisher
  */
 class VaultDatabaseCredentialRefresher(
     private val eventPublisher: ApplicationEventPublisher,
-    private val dataSource: HikariDataSource,
+    private val dataSource: DataSource,
 ) {
     private val logger = LoggerFactory.getLogger(VaultDatabaseCredentialRefresher::class.java)
 
     fun refreshCredentials(credential: CredentialDTO) {
         try {
-            dataSource.hikariConfigMXBean.setUsername(credential.username)
-            dataSource.hikariConfigMXBean.setPassword(credential.password)
-            dataSource.hikariPoolMXBean.softEvictConnections()
+            // Auch hinter einem Proxy (Tracing) zaehlt der Pool selbst
+            val pool = dataSource as? HikariDataSource ?: dataSource.unwrap(HikariDataSource::class.java)
+            pool.hikariConfigMXBean.setUsername(credential.username)
+            pool.hikariConfigMXBean.setPassword(credential.password)
+            pool.hikariPoolMXBean.softEvictConnections()
             logger.info("Database credentials updated, user: {}", credential.username)
         } catch (e: Exception) {
             logger.error("Error refreshing database credentials: {}", e.message, e)

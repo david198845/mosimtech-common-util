@@ -11,6 +11,7 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.annotation.Bean
 import org.springframework.vault.core.VaultOperations
 import org.springframework.vault.core.lease.SecretLeaseContainer
+import javax.sql.DataSource
 
 /**
  * Richtet [VaultDatabaseLeaseHandler] in jedem Dienst ein, der seine Datenbank-Zugangsdaten
@@ -35,7 +36,8 @@ open class VaultDatabaseLeaseAutoConfiguration {
     @ConditionalOnMissingBean
     open fun vaultDatabaseCredentialRefresher(
         eventPublisher: ApplicationEventPublisher,
-        dataSource: HikariDataSource,
+        // Nicht als HikariDataSource: Bei aktivem Tracing liegt ein Proxy um die Datenquelle
+        dataSource: DataSource,
     ): VaultDatabaseCredentialRefresher = VaultDatabaseCredentialRefresher(eventPublisher, dataSource)
 
     @Bean
